@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Pre-commit check: every check (V-n) added to a spec names who designed it and how it was
-// dry-run before the summary was shown. A staged spec.md whose diff adds a "- **V-<n> …" heading
+// dry-run before the summary was shown. A staged spec.md or plan(-n).md under .agents/spec/ whose diff adds a "- **V-<n> …" heading
 // must have, inside that check, the two lines
 //   - 설계: <qa-designer task and answer path>
 //   - 사전 실행: <raw output path | 구현 뒤 — <reason>>
@@ -12,7 +12,7 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
 
 const specs = git('diff', '--cached', '--name-only', '--diff-filter=AM')
   .split('\n')
-  .filter((f) => /^\.agents\/intent\/[^/]+\/spec\.md$/.test(f));
+  .filter((f) => /^\.agents\/spec\/[^/]+\/(spec|plan(-\d+)?)\.md$/.test(f));
 
 const HEADING = /^- \*\*(V-\d+)\b/;
 const problems = [];

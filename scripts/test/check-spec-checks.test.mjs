@@ -5,7 +5,8 @@ import { after, describe, test } from 'node:test';
 
 import { removeTempRepos, tempRepo } from './support.mjs';
 
-const SPEC = '.agents/intent/001_x/spec.md';
+const SPEC = '.agents/spec/001_x/spec.md';
+const PLAN = '.agents/spec/001_x/plan-2.md';
 const LINES = ['  - 설계: qa-designer task t.md, answer a.md', '  - 사전 실행: dryrun/v.txt'];
 
 const spec = (...checks) =>
@@ -80,5 +81,21 @@ describe('check-spec-checks', () => {
     const result = runCheck(repo);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /V-3 has no/);
+  });
+
+  test('checks a plan under .agents/spec/ as it checks a spec', () => {
+    const repo = repoWithSpec();
+    repo.write(PLAN, spec(check('V-4', false)));
+    repo.git('add', '.');
+    const result = runCheck(repo);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /V-4 has no/);
+  });
+
+  test('ignores a spec outside .agents/spec/ (the 0.3 records)', () => {
+    const repo = tempRepo();
+    repo.write('.agents/intent/001_x/spec.md', spec(check('V-1', false)));
+    repo.git('add', '.');
+    assert.equal(runCheck(repo).status, 0);
   });
 });
