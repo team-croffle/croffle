@@ -1,33 +1,94 @@
-# discovered by reins install — the loop reads only this file (design §5)
-# Edited by hand on 2026-11-11 with the user's permission: the gates CI runs.
-# test added by hand on 2026-11-11 in spec 001 W-5, once, with the user's permission
-# (intent 001 waivers): the desktop now has a `test` script (node --test).
-# Edited by hand on 2026-11-17 with the user's permission (reins 0.3.3 gate refresh): every `from`
-# removed so the gates stay the user's own (refresh lists them, never pairs or removes them);
-# format runs the root `format:check` script.
+# The project's own gates — the checks CI runs, by the same scopes as `.github/workflows/ci.yml`
+# (`changes` job). Edited by hand with the user's permission (2026-12-01, the gates split into areas).
+# At pre-commit and pre-push a gate runs only when a changed file is in one of its areas; every other
+# stage runs them all. The full check is CI.
 schema: reins/gates@2
+areas:
+  root:
+    - package.json
+    - pnpm-lock.yaml
+    - pnpm-workspace.yaml
+    - .npmrc
+    - .oxlintrc.json
+    - .oxfmtrc.json
+    - tsconfig.json
+    - .github/workflows/ci.yml
+  desktop:
+    - apps/desktop/**
+    - packages/types/**
+    - packages/sync-fixtures/**
+  types:
+    - packages/types/**
+  cli:
+    - packages/cli/**
+    - packages/types/**
+  server:
+    - apps/server/**
+    - packages/sync-fixtures/**
+    - .github/workflows/ci.yml
+  server-web:
+    - apps/server/web/**
+  repo:
+    - scripts/**
+    - .claude/hooks/**
 gates:
   typecheck:
     cmd: pnpm typecheck
+    areas:
+      - root
+      - desktop
+      - types
+      - cli
   lint:
     cmd: pnpm lint
+    areas:
+      - root
+      - desktop
+      - types
+      - cli
+      - repo
   format:
     cmd: pnpm format:check
   test:
     cmd: pnpm -r test
+    areas:
+      - root
+      - desktop
+      - types
+      - cli
+  test-repo:
+    cmd: pnpm test:repo
+    areas:
+      - root
+      - repo
   build:
     cmd: pnpm build
+    areas:
+      - root
+      - desktop
+    on:
+      - pre-push
   build-cli:
     cmd: pnpm --filter @croffledev/croffle-cli build
+    areas:
+      - root
+      - cli
+    on:
+      - pre-push
   server:
     cmd: make -C apps/server check
+    areas:
+      - server
   server-web:
     cmd: pnpm --dir apps/server/web build
+    areas:
+      - server-web
 order:
   - typecheck
   - lint
   - format
   - test
+  - test-repo
   - build
   - build-cli
   - server-web
