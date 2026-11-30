@@ -5,7 +5,7 @@
 # Edited by hand on 2026-11-17 with the user's permission (reins 0.3.3 gate refresh): every `from`
 # removed so the gates stay the user's own (refresh lists them, never pairs or removes them);
 # format runs the root `format:check` script.
-schema: reins/gates@1
+schema: reins/gates@2
 gates:
   typecheck:
     cmd: pnpm typecheck
