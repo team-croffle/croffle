@@ -47,6 +47,7 @@ gates:
       - types
       - cli
       - repo
+      - server-web
   format:
     cmd: pnpm format:check
   test:
