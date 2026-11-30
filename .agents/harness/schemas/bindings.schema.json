@@ -4,11 +4,17 @@
   "properties": {
     "schema": { "const": "reins/bindings@2" },
     "mode": { "enum": ["single", "multi"] },
+    "profile": { "enum": ["light", "full"] },
     "audit": {
+      "description": "no longer used (0.4): read in old files, never written",
       "type": "object", "additionalProperties": false,
       "properties": { "required": { "type": "boolean" } }
     },
     "default": { "$ref": "#/$defs/binding" },
+    "local": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "force_with_lease": { "enum": ["deny", "allow"] } }
+    },
     "tools": {
       "type": "object",
       "additionalProperties": {
