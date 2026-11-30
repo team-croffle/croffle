@@ -1,7 +1,6 @@
 # AGENTS.md
 
-<!-- reins:reset pending -->
-> **Reset to 0.4 — offer this at the start of the next conversation.** It does not block other work: if the person asks for something else, do that and mention once that this is pending. reins moved this repository from the 0.3 flow to 0.4: skills picked by their description instead of a fixed flow, and a person who confirms the plan, checks the completion report, merges and releases. Run the `onboard` skill and go through these with the person: (1) old flow wording left in the project sections (stages in a fixed order, approvals, waivers, two audits, work units) — propose what to drop or rewrite; (2) whether to split `.loctx/ROADMAP.local.md` into notes under `.loctx/intent/`; (3) whether to split the gates into areas (the `gates` skill, or `reins config gates`); (4) the profile in `.agents/harness/bindings.yaml` is `light`, which keeps how the harness worked — confirm it; `reins config` changes it; (5) the records up to 0.3 (`.agents/intent/`, `.agents/audit/`) are reference material, not current rules — ask the person whether to remove them from the repository; before removing, check open branches and pull requests for specs under `.agents/intent/` and move them to `.agents/spec/` on that branch, move what work in progress still needs into notes under `.loctx/intent/`, point links to the records at the last commit that has them, and keep `.agents/audit/` (with a `.gitkeep`) for audits a person starts. Then change the marker above to `<!-- reins:reset done -->`.
+<!-- reins:reset done -->
 
 <!-- reins:tidy done -->
 
@@ -52,7 +51,7 @@ Routine review takes one reviewer; `pl/discussion` and `advisor/committee` (ever
 
 - The roadmap is `docs/ROADMAP.md` (public, Korean; settled items only). Ideas and the working plan are in `.loctx/ROADMAP.local.md`.
 - Out of scope unless the roadmap says otherwise: a server-side plugin system (server extensibility is hooks + a signed webhook), team management UI inside the desktop shell, a sync framework (the protocol is our own row-level LWW changeset).
-- Each version gets its own intent and spec before work starts; the order of versions is the roadmap's.
+- Each version gets its own spec under `.agents/spec/` before work starts; the order of versions is the roadmap's.
 
 ## Commands
 
@@ -82,7 +81,7 @@ Root, unless noted. The gates in `.agents/harness/gates.yaml` are the ones CI ru
 - Host API is **domain-flat**: `croffle.window`, `croffle.calendar.schedules`, `croffle.extensions.info`, `croffle.event`, … Adding an API: IPC handler (`main/ipc/*.handler.ts`) → preload (`preload/api/**`) → public types (`packages/types`).
 - Public types live in `packages/types`; runtime enums used by the app live in `apps/desktop/src/common`.
 - Terminology: installable packages are **extensions**; extension options are **configuration**; app-wide preferences are **settings**. Manifest file is `croffle-manifest.json`.
-- Harness: `.agents/` (committed: harness settings, intents, specs, knowledge, audits) and `.loctx/` (this machine only, gitignored: local roadmap, history, reports, release-note bodies, personal context). See the Settings and Flow blocks below and `.loctx/README.md`.
+- Harness: `.agents/` (committed: harness settings, specs and plans, knowledge, audits a person starts) and `.loctx/` (this machine only, gitignored: local roadmap, intent notes, history, reports, release-note bodies, personal context). See `.loctx/README.md`.
 
 ## Conventions
 
@@ -99,7 +98,7 @@ Root, unless noted. The gates in `.agents/harness/gates.yaml` are the ones CI ru
 ## Commits / PRs
 
 - Commit subject: `type(scope): title`. Types: `feat`, `fix`, `refactor`, `chore`, `docs`, `ci`, `release`, `test`. Scopes: `desktop`, `server`, `types`, `cli`, `ci` (omit when repo-wide).
-- Commit at meaningful units (see Flow): each commit is a point you can revert to without losing other working work; group small items instead of splitting them.
+- Commit at meaningful units: each commit is a point you can revert to without losing other working work; group small items instead of splitting them.
 - Branch from `master`: `feat/…`, `fix/…`, `refactor/…`, `chore/…`. Labeler (`.github/labeler.yaml`) labels PRs by path (`desktop`, `desktop-main/preload/renderer`, `i18n`, `types`, `cli`) and branch prefix.
 - PR templates in `.github/pull_request_template/` (default / bug fix / feature). Fill package scope and Electron surface (main / preload / renderer).
 
@@ -107,7 +106,7 @@ Root, unless noted. The gates in `.agents/harness/gates.yaml` are the ones CI ru
 
 - Public docs (README, CONTRIBUTING, …): English at root; Korean copy next to it as `<name>.ko.md`, cross-linked. `docs/ROADMAP.md` is the public roadmap (Korean).
 - Release notes: the convention for both products is `.github/release-notes.md`. Desktop note bodies are written in `.loctx/release/` and posted to the GitHub Release; server notes are committed as `docs/server/release/<version>.md`.
-- Documents the user reads (`.agents/intent/`, specs, `.loctx/`) are Korean, in the polite 입니다체.
+- Documents the user reads (specs and plans under `.agents/spec/`, `.loctx/`) are Korean, in the polite 입니다체.
 - Never move `.loctx/` contents into committed rules or docs.
 
 ## File naming
@@ -134,13 +133,13 @@ What each workflow does, its inputs and the release steps: CONTRIBUTING.md → M
 
 - Work on a feature branch from `master`; never commit on `master`.
 - PRs are verified by GitHub Actions (`CI`, `Secret Scan`); merge with **Rebase and Merge** only, then delete the branch.
-- **rc = the preview of a finished version.** A version is cut as an rc only after it is implemented, reviewed, tested, merged and audited (Flow step 5); the rc exists to make the final adjustments before stable. Fixes after an rc are stabilisation work units, followed by the next rc. Work units are not released one by one.
+- **rc = the preview of a finished version.** A version is cut as an rc only after it is implemented, reviewed, tested and merged; the rc exists to make the final adjustments before stable. Fixes after an rc are followed by the next rc. A version is not released piece by piece.
 - Stable releases only on the maintainer's explicit instruction.
-- `packages/*` changes need a Changeset. The `chore: version packages` PR that the Changeset produces is part of the work that added it: verify it locally (it runs no CI; the checklist is in CONTRIBUTING.md → Maintainers → npm packages), then merge it without asking again, and ask the user to approve the staged versions on npmjs.com.
+- `packages/*` changes need a Changeset. The `chore: version packages` PR that the Changeset produces is part of the work that added it: verify it locally (it runs no CI; the checklist is in CONTRIBUTING.md → Maintainers → npm packages), then ask the user to merge it, and to approve the staged versions on npmjs.com.
 - After a merge, delete the branch on both sides: the remote one (merge with `--delete-branch`) and the local one.
-- **Review covers what is merged.** Every change of content — code, tests, spec text, release documents — comes before the last review. After it, only audit records (`.agents/audit/*.md`) are committed. A review that raises findings is followed by a review of the fix. A waiver for a direct push to master skips the branch and the PR, never the review.
-- **Review ledger.** Each review adds a line to `.loctx/reports/review-ledger.tsv`: `<PR number or master>\t<reviewed full SHA>\t<review file>\t<PASS|PASS-with-findings|FAIL>`. The Claude Code hook (`.claude/hooks/premerge-review-check.sh`) refuses `gh pr merge` — and a direct push to master — when the head changed beyond audit records since the last reviewed SHA. Run the same check before handing a PR to its first audit. Never edit the ledger to pass the check; review the head instead. The Bash hooks accept a push or a merge only in its exact form, alone (`git push [-u] [-q] <remote> <branch>`, `gh pr merge <n> [--rebase] [--delete-branch] --match-head-commit <full head SHA>`), and refuse any other command in which the word `push` or `merge` appears; text that mentions them goes through a file (`git commit -F <file>`, `gh pr comment --body-file`).
-- **Accepting a repeated finding.** When an audit finding of the same kind comes back a second time, it is closed only with a mechanical remedy (a hook, a check, a CI job), not with a note to remember. A remedy deferred to later (for example "in reins") is an open item in `.loctx/ROADMAP.local.md` until it is checked in the files.
+- **Review covers what is merged.** Every change of content — code, tests, spec text, release documents — comes before the last review. After it, only audit records (`.agents/audit/*.md`) are committed. A review that raises findings is followed by a review of the fix.
+- **Review ledger.** Each review adds a line to `.loctx/reports/review-ledger.tsv`: `<PR number or master>\t<reviewed full SHA>\t<review file>\t<PASS|PASS-with-findings|FAIL>`. The Claude Code hook (`.claude/hooks/premerge-review-check.sh`) refuses `gh pr merge` — and a direct push to master — when the head changed beyond audit records since the last reviewed SHA. Run the same check before asking a person to merge. Never edit the ledger to pass the check; review the head instead. The Bash hooks accept a push or a merge only in its exact form, alone (`git push [-u] [-q] <remote> <branch>`, `gh pr merge <n> [--rebase] [--delete-branch] --match-head-commit <full head SHA>`), and refuse any other command in which the word `push` or `merge` appears; text that mentions them goes through a file (`git commit -F <file>`, `gh pr comment --body-file`).
+- **Accepting a repeated finding.** When a review or audit finding of the same kind comes back a second time, it is closed only with a mechanical remedy (a hook, a check, a CI job), not with a note to remember. A remedy deferred to later (for example "in reins") is an open item in `.loctx/ROADMAP.local.md` until it is checked in the files.
 
 ## Red lines
 
