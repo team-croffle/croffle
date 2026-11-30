@@ -101,18 +101,6 @@
           }
         ]
       }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-bash.sh\"",
-            "timeout": 900
-          }
-        ]
-      }
     ]
   }
 }
