@@ -11,7 +11,7 @@
 //
 // Output, one line:
 //   none                      nothing to check
-//   commit                    the command commits (post hook: run the gates)
+//   commit                    the command commits (no check: the husky pre-commit hook runs the gates)
 //   merge <pr> <sha>          gh pr merge of one PR bound to its head SHA (the SHA may be missing)
 //   push <remote> <branch>    git push of one named branch
 //   refuse <reason>           the command must not run
