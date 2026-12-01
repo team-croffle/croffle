@@ -4,9 +4,12 @@
 // It splits the command into words the way a shell would for quotes, backslashes and the
 // separators ; & | ( ) and newlines, and looks at what each `git` and `gh` runs. A quoted
 // argument is one word, so a commit message or a PR title that mentions a push or a merge is not
-// a command. A string given to `sh -c`, `bash -c`, `zsh -c` or `eval`, and a command substitution
-// (`$(…)`, backticks) inside double quotes, are read as commands too. Redirections and their
-// targets are skipped wherever they stand.
+// a command. A string given to `sh -c`, `bash -c`, `zsh -c` or `eval` is read as a command too.
+// Redirections and their targets are skipped wherever they stand.
+//
+// A command substitution (`$(…)`, backticks) is not parsed: quotes and parentheses inside it nest
+// without end (review 2 of #156). When the command has one, it is refused if its words include
+// `git` and `push`, or `gh` and `merge`, anywhere — as the 0.3 check did for every command.
 //
 // - `git push` is accepted only in one exact form, alone on the line, naming a branch other than
 //   master: the gates need to know the branch. Any other `git push` is refused.
@@ -77,8 +80,6 @@ export function split(cmd) {
     target = false;
     next();
   };
-  // Command substitutions inside double quotes still run: read them as commands too.
-  const subs = [];
   const text = cmd.replace(/\\\n/g, '');
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -99,20 +100,6 @@ export function split(cmd) {
       for (; j < text.length && text[j] !== '"'; j++) {
         if (text[j] === '\\' && j + 1 < text.length && '"\\$`'.includes(text[j + 1])) {
           j++;
-        } else if (text[j] === '$' && text[j + 1] === '(') {
-          let depth = 0;
-          let k = j + 1;
-          for (; k < text.length; k++) {
-            if (text[k] === '(') {
-              depth++;
-            } else if (text[k] === ')' && --depth === 0) {
-              break;
-            }
-          }
-          subs.push(text.slice(j + 2, k));
-        } else if (text[j] === '`') {
-          const close = text.indexOf('`', j + 1);
-          subs.push(text.slice(j + 1, close === -1 ? text.length : close));
         }
         s += text[j];
       }
@@ -131,10 +118,7 @@ export function split(cmd) {
       word = (word ?? '') + c;
     }
   }
-  next();
-  for (const sub of subs) {
-    commands.push(...split(sub));
-  }
+  nextCommand();
   return commands;
 }
 
@@ -212,6 +196,22 @@ export function classify(cmd) {
     return `push ${remote} ${branch}`;
   }
   const found = split(cmd).flatMap((words) => kinds(words));
+  if (/\$\(|`/.test(cmd)) {
+    const words = new Set(
+      cmd
+        .replace(/\\\n/g, '')
+        .replace(/['"\\]/g, '')
+        .replace(INVISIBLE, '')
+        .toLowerCase()
+        .match(/[a-z0-9_-]+/g) ?? [],
+    );
+    if (words.has('gh') && words.has('merge')) {
+      found.push('merge');
+    }
+    if (words.has('git') && words.has('push')) {
+      found.push('push');
+    }
+  }
   if (found.includes('merge')) {
     return 'refuse a person merges every pull request; open it and report instead';
   }
