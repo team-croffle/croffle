@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 // Reads the Bash command of a Claude Code hook input (stdin, JSON) and says what it is.
 //
-// It does not try to understand shell grammar. A merge or a push is accepted only in one exact
-// form, alone on the line; any other command in which the word "push" or "merge" appears — after
-// quotes, backslashes and line continuations are removed — is refused. Text that mentions those
-// words goes through the Write tool instead (for a commit message: `git commit -F <file>`).
+// It splits the command into words the way a shell would for quotes, backslashes and the
+// separators ; & | ( ) and newlines, and looks at what each `git` and `gh` runs. A quoted
+// argument is one word, so a commit message or a PR title that mentions a push or a merge is not
+// a command. A string given to `sh -c`, `bash -c`, `zsh -c` or `eval` is read as a command too.
 //
-// What it cannot see: a push or merge built from variables (`x=pu; git ${x}sh`) or run from a
-// script file. The hooks guard against the PM's mistakes, not against a deliberate way around them.
+// - `git push` is accepted only in one exact form, alone on the line, naming a branch other than
+//   master: the gates need to know the branch. Any other `git push` is refused.
+// - `gh pr merge` is always refused: a person merges every pull request.
+//
+// What it cannot see: a command built from variables (`x=pu; git ${x}sh`) or run from a script
+// file. The hooks guard against the agent's mistakes, not against a deliberate way around them.
 //
 // Output, one line:
 //   none                      nothing to check
 //   commit                    the command commits (no check: the husky pre-commit hook runs the gates)
-//   merge <pr> <sha>          gh pr merge of one PR bound to its head SHA (the SHA may be missing)
 //   push <remote> <branch>    git push of one named branch
 //   refuse <reason>           the command must not run
 //
@@ -21,76 +24,154 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const NAME = '[A-Za-z0-9._][A-Za-z0-9._/-]*';
-const PUSH = new RegExp(`^git push(?: (?:-u|--set-upstream|-q|--quiet))* (${NAME}) (${NAME})$`);
-const MERGE = new RegExp(
-  '^gh pr merge ([0-9]+)((?: (?:--rebase|--squash|--merge|--delete-branch|-r|-s|-m|-d' +
-    '|--match-head-commit [0-9a-f]{40}))*)$',
+const PUSH = new RegExp(
+  `^git push(?: (?:-u|--set-upstream|-q|--quiet|--force-with-lease))* (${NAME}) (${NAME})$`,
 );
-const PUSH_FORM = 'git push [-u] [-q] <remote> <branch>';
-const MERGE_FORM =
-  'gh pr merge <n> [--rebase|--squash|--merge] [--delete-branch] --match-head-commit <full head SHA>';
-const refuseWord = (word, form) =>
-  `the word '${word}' appears outside the exact forms. Run the ${word} alone as \`${form}\` ` +
-  '(single spaces, nothing before or after it). For text that mentions it, write a file with ' +
-  'the Write tool (a commit message: git commit -F <file>).';
-const COMMIT =
-  /(^|[^A-Za-z0-9_-])git([^A-Za-z0-9_-][^\n;&|]*)?[^A-Za-z0-9_-]commit($|[^A-Za-z0-9_-])/;
+const PUSH_FORM = 'git push [-u] [-q] [--force-with-lease] <remote> <branch>';
+const MASTER = new Set(['master', 'refs/heads/master']);
 
-/** The command with line continuations, quotes and backslashes removed. */
-function normalize(cmd) {
-  return cmd.replace(/\\\n/g, '').replace(/['"\\]/g, '');
-}
-
-// Python's str.isspace() characters, the set str.strip() removes. JavaScript's \s differs: it has
-// U+FEFF and lacks U+001C..U+001F and U+0085.
+// Python's str.isspace() characters, the set str.strip() removes.
 const PY_SPACE =
   '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
 const EDGE_SPACE = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, 'g');
+const strip = (text) => text.replace(EDGE_SPACE, '');
 
-/** Python's str.strip(): leading and trailing whitespace as Python counts it. */
-function strip(text) {
-  return text.replace(EDGE_SPACE, '');
+/** Invisible characters that can sit inside a word without changing what is meant. */
+const INVISIBLE = /[​-‍⁠﻿]/g;
+
+/**
+ * The command as a list of simple commands, each a list of words. Quotes and backslashes are
+ * removed; a line continuation joins the lines.
+ */
+export function split(cmd) {
+  const commands = [];
+  let words = [];
+  let word = null;
+  const end = () => {
+    if (word !== null) {
+      words.push(word.replace(INVISIBLE, ''));
+    }
+    word = null;
+  };
+  const next = () => {
+    end();
+    if (words.length) {
+      commands.push(words);
+    }
+    words = [];
+  };
+  const text = cmd.replace(/\\\n/g, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'") {
+      const close = text.indexOf("'", i + 1);
+      const stop = close === -1 ? text.length : close;
+      word = (word ?? '') + text.slice(i + 1, stop);
+      i = stop;
+    } else if (c === '"') {
+      let s = '';
+      let j = i + 1;
+      for (; j < text.length && text[j] !== '"'; j++) {
+        if (text[j] === '\\' && j + 1 < text.length && '"\\$`'.includes(text[j + 1])) {
+          j++;
+        }
+        s += text[j];
+      }
+      word = (word ?? '') + s;
+      i = j;
+    } else if (c === '\\' && i + 1 < text.length) {
+      word = (word ?? '') + text[++i];
+    } else if (';&|()`\n'.includes(c)) {
+      next();
+    } else if (c === '#' && word === null) {
+      const nl = text.indexOf('\n', i);
+      i = nl === -1 ? text.length : nl - 1;
+    } else if (/\s/.test(c)) {
+      end();
+    } else {
+      word = (word ?? '') + c;
+    }
+  }
+  next();
+  return commands;
+}
+
+const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const GH_OPTS_WITH_VALUE = new Set(['-R', '--repo', '--hostname']);
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
+const base = (w) => w.slice(w.lastIndexOf('/') + 1);
+
+/** The words after `at` that are not options, skipping the values of the options that take one. */
+function operands(words, at, withValue) {
+  const out = [];
+  for (let i = at; i < words.length; i++) {
+    const w = words[i];
+    if (w.startsWith('-')) {
+      if (withValue.has(w)) {
+        i++;
+      }
+      continue;
+    }
+    out.push(w);
+  }
+  return out;
+}
+
+/** What one simple command runs (`push`, `merge`, `commit`); a nested shell string is read too. */
+function kinds(words, depth = 0) {
+  const found = [];
+  words.forEach((w, i) => {
+    const name = base(w);
+    if (name === 'git') {
+      const sub = operands(words, i + 1, GIT_OPTS_WITH_VALUE)[0];
+      if (sub === 'push' || sub === 'commit') {
+        found.push(sub);
+      }
+    } else if (name === 'gh') {
+      const [a, b] = operands(words, i + 1, GH_OPTS_WITH_VALUE);
+      if (a === 'pr' && b === 'merge') {
+        found.push('merge');
+      }
+    } else if (depth < 3 && name === 'eval') {
+      for (const c of split(words.slice(i + 1).join(' '))) {
+        found.push(...kinds(c, depth + 1));
+      }
+    } else if (depth < 3 && SHELLS.has(name)) {
+      const at = words.findIndex((x, j) => j > i && /^-[a-z]*c[a-z]*$/.test(x));
+      if (at > 0 && words[at + 1]) {
+        for (const c of split(words[at + 1])) {
+          found.push(...kinds(c, depth + 1));
+        }
+      }
+    }
+  });
+  return found;
 }
 
 /** One-line verdict for a Bash command (see the header). */
 export function classify(cmd) {
-  const line = strip(cmd);
-  const push = PUSH.exec(line);
+  const push = PUSH.exec(strip(cmd));
   if (push) {
     const [, remote, branch] = push;
     if (branch === 'HEAD' || branch === 'refs/heads/HEAD') {
       return `refuse name the branch instead of HEAD: ${PUSH_FORM}`;
     }
+    if (MASTER.has(branch)) {
+      return 'refuse master changes only through a pull request that a person merges';
+    }
     return `push ${remote} ${branch}`;
   }
-  const merge = MERGE.exec(line);
-  if (merge) {
-    const shas = [...(merge[2] ?? '').matchAll(/--match-head-commit ([0-9a-f]{40})/g)].map(
-      (m) => m[1],
+  const found = split(cmd).flatMap((words) => kinds(words));
+  if (found.includes('merge')) {
+    return 'refuse a person merges every pull request; open it and report instead';
+  }
+  if (found.includes('push')) {
+    return (
+      `refuse run the push alone as \`${PUSH_FORM}\` (single spaces, nothing before or ` +
+      'after it, a branch other than master)'
     );
-    if (shas.length > 1) {
-      // gh takes the last value; the check must see the one the merge uses, so allow one.
-      return `refuse give --match-head-commit once: ${MERGE_FORM}`;
-    }
-    return `merge ${merge[1]} ${shas[0] ?? ''}`.trimEnd();
   }
-  const words = new Set(
-    normalize(cmd)
-      .toLowerCase()
-      .match(/[A-Za-z0-9_-]+/g) ?? [],
-  );
-  for (const [word, form] of [
-    ['push', PUSH_FORM],
-    ['merge', MERGE_FORM],
-  ]) {
-    if (words.has(word)) {
-      return `refuse ${refuseWord(word, form)}`;
-    }
-  }
-  if (COMMIT.test(normalize(cmd))) {
-    return 'commit';
-  }
-  return 'none';
+  return found.includes('commit') ? 'commit' : 'none';
 }
 
 /** Reads the hook input and returns the verdict; any unreadable input is refused. */

@@ -1,5 +1,5 @@
 // scripts/check-design-commit-msg.mjs: a commit that changes apps/desktop/DESIGN.md carries a
-// "Spec-check: <S-n / A-n> — <result>" line, in commit-msg mode and over a range (spec 007 S-4, V-5).
+// "Spec-check: <R-n / D-n / plan-n> — <result>" line, in commit-msg mode and over a range.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { after, describe, test } from 'node:test';
 import { removeTempRepos, tempRepo } from './support.mjs';
 
 const DESIGN = 'apps/desktop/DESIGN.md';
-const GOOD = 'docs: tokens\n\nSpec-check: S-3 — 일치\n';
+const GOOD = 'docs: tokens\n\nSpec-check: R-3 — 일치\n';
 
 /** A repository with a committed DESIGN.md and README.md. */
 function repoWithDesign() {
@@ -16,7 +16,7 @@ function repoWithDesign() {
   repo.write(DESIGN, '# Design\n');
   repo.write('README.md', 'x\n');
   repo.git('add', '.');
-  repo.git('commit', '-q', '-m', 'init\n\nSpec-check: S-1 — 처음');
+  repo.git('commit', '-q', '-m', 'init\n\nSpec-check: R-1 — 처음');
   return repo;
 }
 
@@ -43,8 +43,11 @@ describe('check-design-commit-msg', () => {
     repo.git('add', '.');
     for (const message of [
       'docs: x\n\nSpec-check: x\n',
-      'docs: x\n\nSpec-check: S-1 --\n',
-      'docs: x\n\n# Spec-check: S-3 — 일치\n',
+      'docs: x\n\nSpec-check: R-1 --\n',
+      'docs: x\n\n# Spec-check: R-3 — 일치\n',
+      // the 0.3 spec items are no longer accepted
+      'docs: x\n\nSpec-check: S-3 — 일치\n',
+      'docs: x\n\nSpec-check: A-1 — 일치\n',
     ]) {
       assert.equal(commitMsg(repo, message).status, 1, message);
     }
@@ -57,6 +60,9 @@ describe('check-design-commit-msg', () => {
     repo.write(DESIGN, '# Design\n\nmore\n');
     repo.git('add', '.');
     assert.equal(commitMsg(repo, GOOD).status, 0);
+    for (const line of ['D-2 — 일치', 'plan-2 — 일치', 'plan — 일치']) {
+      assert.equal(commitMsg(repo, `docs: x\n\nSpec-check: ${line}\n`).status, 0, line);
+    }
     repo.git('commit', '-q', '-F', join(repo.dir, 'MSG'));
     repo.git('mv', DESIGN, 'apps/desktop/DESIGN-old.md');
     const result = commitMsg(repo, 'chore: move\n');
@@ -83,10 +89,10 @@ describe('check-design-commit-msg', () => {
     repo.git('reset', '-q', '--hard', base);
     repo.git('checkout', '-q', '-b', 'side');
     repo.write(DESIGN, '# Design\n\nside\n');
-    repo.git('commit', '-q', '-am', 'side\n\nSpec-check: S-2 — 일치');
+    repo.git('commit', '-q', '-am', 'side\n\nSpec-check: R-2 — 일치');
     repo.git('checkout', '-q', 'main');
     repo.write(DESIGN, '# Design\n\nmain\n');
-    repo.git('commit', '-q', '-am', 'main\n\nSpec-check: S-2 — 일치');
+    repo.git('commit', '-q', '-am', 'main\n\nSpec-check: R-2 — 일치');
     try {
       repo.git('merge', '-q', 'side');
     } catch {

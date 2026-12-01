@@ -1,3 +1,2 @@
 pnpm exec lint-staged
 sh .agents/harness/run-gates.sh pre-commit
-node scripts/check-spec-checks.mjs
