@@ -37,7 +37,6 @@ const EXACT = [
   ['git commit --amend --no-edit', 'commit'],
   ['git commit -m "docs: git push origin feature"', 'commit'],
   ['git commit -m "see $(date)"', 'commit'],
-  ["echo '$(git push origin x)'", 'none'],
   ['ls > out.txt; git status', 'none'],
   ['git log 2>/dev/null | head', 'none'],
 ];
@@ -86,6 +85,12 @@ const REFUSED = [
   ['git 2>/dev/null push origin feat/x', 'run the push alone'],
   ['gh pr > /dev/null merge 156', 'a person merges every pull request'],
   ['git --config-env foo=BAR push origin master', 'run the push alone'],
+  // Review 2 of #156: a substitution is not parsed; with one, the words decide.
+  [`echo "$(printf ')'; git push origin master)"`, 'run the push alone'],
+  [`echo "$( (printf ')'); gh pr merge 156)"`, 'a person merges every pull request'],
+  ['x=$(git rev-parse HEAD); echo $x push', 'run the push alone'],
+  // The price of not parsing: text in single quotes is refused too when the command has `$(`.
+  ["echo '$(git push origin x)'", 'run the push alone'],
 ];
 
 const cli = (input) => execFileSync(process.execPath, [CLI], { input, encoding: 'utf8' });
