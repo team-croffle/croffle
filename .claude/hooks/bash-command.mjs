@@ -4,7 +4,9 @@
 // It splits the command into words the way a shell would for quotes, backslashes and the
 // separators ; & | ( ) and newlines, and looks at what each `git` and `gh` runs. A quoted
 // argument is one word, so a commit message or a PR title that mentions a push or a merge is not
-// a command. A string given to `sh -c`, `bash -c`, `zsh -c` or `eval` is read as a command too.
+// a command. A string given to `sh -c`, `bash -c`, `zsh -c` or `eval`, and a command substitution
+// (`$(…)`, backticks) inside double quotes, are read as commands too. Redirections and their
+// targets are skipped wherever they stand.
 //
 // - `git push` is accepted only in one exact form, alone on the line, naming a branch other than
 //   master: the gates need to know the branch. Any other `git push` is refused.
@@ -60,10 +62,33 @@ export function split(cmd) {
     }
     words = [];
   };
+  // A redirection (`>`, `2>&1`, `<`, …) and its target are not words of the command.
+  let target = false;
+  const endOrDrop = () => {
+    if (target && word !== null) {
+      word = null;
+      target = false;
+      return;
+    }
+    end();
+  };
+  const nextCommand = () => {
+    endOrDrop();
+    target = false;
+    next();
+  };
+  // Command substitutions inside double quotes still run: read them as commands too.
+  const subs = [];
   const text = cmd.replace(/\\\n/g, '');
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (c === "'") {
+    if ((c === '<' || c === '>') && (word === null || /^[0-9&]*$/.test(word))) {
+      word = null;
+      while (i + 1 < text.length && '<>&|'.includes(text[i + 1])) {
+        i++;
+      }
+      target = true;
+    } else if (c === "'") {
       const close = text.indexOf("'", i + 1);
       const stop = close === -1 ? text.length : close;
       word = (word ?? '') + text.slice(i + 1, stop);
@@ -74,6 +99,20 @@ export function split(cmd) {
       for (; j < text.length && text[j] !== '"'; j++) {
         if (text[j] === '\\' && j + 1 < text.length && '"\\$`'.includes(text[j + 1])) {
           j++;
+        } else if (text[j] === '$' && text[j + 1] === '(') {
+          let depth = 0;
+          let k = j + 1;
+          for (; k < text.length; k++) {
+            if (text[k] === '(') {
+              depth++;
+            } else if (text[k] === ')' && --depth === 0) {
+              break;
+            }
+          }
+          subs.push(text.slice(j + 2, k));
+        } else if (text[j] === '`') {
+          const close = text.indexOf('`', j + 1);
+          subs.push(text.slice(j + 1, close === -1 ? text.length : close));
         }
         s += text[j];
       }
@@ -82,21 +121,32 @@ export function split(cmd) {
     } else if (c === '\\' && i + 1 < text.length) {
       word = (word ?? '') + text[++i];
     } else if (';&|()`\n'.includes(c)) {
-      next();
+      nextCommand();
     } else if (c === '#' && word === null) {
       const nl = text.indexOf('\n', i);
       i = nl === -1 ? text.length : nl - 1;
     } else if (/\s/.test(c)) {
-      end();
+      endOrDrop();
     } else {
       word = (word ?? '') + c;
     }
   }
   next();
+  for (const sub of subs) {
+    commands.push(...split(sub));
+  }
   return commands;
 }
 
-const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const GIT_OPTS_WITH_VALUE = new Set([
+  '-C',
+  '-c',
+  '--config-env',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--super-prefix',
+]);
 const GH_OPTS_WITH_VALUE = new Set(['-R', '--repo', '--hostname']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash']);
 const base = (w) => w.slice(w.lastIndexOf('/') + 1);

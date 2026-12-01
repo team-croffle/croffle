@@ -36,6 +36,10 @@ const EXACT = [
   ['env A=1 git commit -m y', 'commit'],
   ['git commit --amend --no-edit', 'commit'],
   ['git commit -m "docs: git push origin feature"', 'commit'],
+  ['git commit -m "see $(date)"', 'commit'],
+  ["echo '$(git push origin x)'", 'none'],
+  ['ls > out.txt; git status', 'none'],
+  ['git log 2>/dev/null | head', 'none'],
 ];
 
 /** Commands that must be refused, with a fragment of the reason. */
@@ -73,6 +77,15 @@ const REFUSED = [
   ['git push origin feat/x # comment', 'run the push alone'],
   ['echo ";" git push origin feat/x', 'run the push alone'],
   ['﻿git push origin feat/x﻿', 'run the push alone'],
+  // Review 1 of #156: substitutions inside double quotes run; redirections sit anywhere; more
+  // git global options take a value.
+  ['echo "$(git push origin master)"', 'run the push alone'],
+  ['echo "`git push origin feat/x`"', 'run the push alone'],
+  ['git commit -m "$(gh pr merge 156)"', 'a person merges every pull request'],
+  ['git > /dev/null push origin master', 'run the push alone'],
+  ['git 2>/dev/null push origin feat/x', 'run the push alone'],
+  ['gh pr > /dev/null merge 156', 'a person merges every pull request'],
+  ['git --config-env foo=BAR push origin master', 'run the push alone'],
 ];
 
 const cli = (input) => execFileSync(process.execPath, [CLI], { input, encoding: 'utf8' });
