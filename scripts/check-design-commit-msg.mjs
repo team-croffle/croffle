@@ -1,18 +1,19 @@
 #!/usr/bin/env node
-// A commit that changes apps/desktop/DESIGN.md says which spec items it was compared with, on a
-// line "Spec-check: <S-n / A-n …> — <result>". Knowledge: .agents/knowledge/2026-11-15_spec-before-rule-doc.md
+// A commit that changes apps/desktop/DESIGN.md says which spec items or plan it was compared with,
+// on a line "Spec-check: <R-n / D-n / plan-n …> — <result>".
+// Knowledge: .agents/knowledge/2026-11-15_spec-before-rule-doc.md
 //
 //   node scripts/check-design-commit-msg.mjs <message file>   husky commit-msg: the staged change
 //   node scripts/check-design-commit-msg.mjs --range <a..b>    every commit in the range (run by the
 //                                                              Claude Code hook before a push, so an
 //                                                              amended or rebased commit is caught too)
-// It guards against the PM forgetting the line, not against a deliberate way around the check.
+// It guards against the agent forgetting the line, not against a deliberate way around the check.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const DESIGN = 'apps/desktop/DESIGN.md';
-const LINE = /^Spec-check:\s*.*\b[SA]-\d+\b.*\s[—–-]+\s*.*[\p{L}\p{N}]/u;
-const FORM = 'Spec-check: <S-n / A-n compared> — <result>';
+const LINE = /^Spec-check:\s*.*\b(?:[RD]-\d+|plan(?:-\d+)?)\b.*\s[—–-]+\s*.*[\p{L}\p{N}]/u;
+const FORM = 'Spec-check: <R-n / D-n / plan-n compared> — <result>';
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
 
 function commentChar() {
